@@ -27,6 +27,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+import urllib.parse
 import wave
 from array import array
 from dataclasses import dataclass, field
@@ -255,6 +256,8 @@ def synthesize_input(text: str, piper_url: str, voice: str | None) -> bytes:
 class ClientConfig:
     ota_url: str
     piper_url: str
+    websocket_url: str | None
+    remote_host: str | None
     piper_voice: str | None
     device_id: str
     client_id: str
@@ -294,10 +297,29 @@ class FakeStackChan:
                 "User-Agent": "agentrs-fake-stackchan/0.1",
             },
         )
-        websocket_url = ota.get("websocket", {}).get("url")
+        websocket_url = self.config.websocket_url or ota.get("websocket", {}).get("url")
         if not websocket_url:
             raise ClientError("OTA response omitted websocket.url")
-        websocket_url = websocket_url.replace("ws://0.0.0.0", "ws://127.0.0.1", 1)
+
+        # OTA responses are often generated with a bind/local address such as
+        # 127.0.0.1 or 0.0.0.0.  When --host is supplied, advertise/connect to
+        # that remote host while preserving the port/path returned by OTA.
+        if self.config.remote_host and not self.config.websocket_url:
+            parsed_ws = urllib.parse.urlsplit(websocket_url)
+            port = parsed_ws.port or (443 if parsed_ws.scheme == "wss" else 80)
+            websocket_url = urllib.parse.urlunsplit(
+                (
+                    parsed_ws.scheme,
+                    f"{self.config.remote_host}:{port}",
+                    parsed_ws.path,
+                    parsed_ws.query,
+                    parsed_ws.fragment,
+                )
+            )
+        else:
+            websocket_url = websocket_url.replace("ws://0.0.0.0", "ws://127.0.0.1", 1)
+
+        print(f"websocket> {websocket_url}")
         self.socket = await websockets.connect(
             websocket_url,
             additional_headers={
@@ -493,9 +515,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Interactive fake StackChan using the real OTA/WebSocket/Opus protocol."
     )
-    parser.add_argument("--ota", default="http://127.0.0.1:8003/xiaozhi/ota/")
-    parser.add_argument("--piper", default="http://127.0.0.1:8101/v1/audio/speech")
-    parser.add_argument("--voice", default="en_US-lessac-medium")
+    parser.add_argument(
+        "--host",
+        help="remote agentrs host; rewrites OTA defaults and OTA-advertised WebSocket host",
+    )
+    parser.add_argument("--ota", help="OTA URL; defaults to http://HOST:8003/xiaozhi/ota/")
+    parser.add_argument("--ws", help="explicit WebSocket URL override")
+    parser.add_argument("--piper", help="Piper URL; defaults to http://HOST:8101/v1/audio/speech")
+    parser.add_argument("--voice", default="vi_VN-vais1000-medium")
     parser.add_argument("--device", default="aa:bb:cc:dd:ee:ff")
     parser.add_argument("--client", default="agentrs-cli-0001")
     parser.add_argument("--no-pace", action="store_true", help="send Opus faster than real time")
@@ -537,9 +564,15 @@ async def interactive(config: ClientConfig) -> None:
 
 def main() -> int:
     args = build_parser().parse_args()
+    host = args.host or "127.0.0.1"
+    ota_url = args.ota or f"http://{host}:8003/xiaozhi/ota/"
+    piper_url = args.piper or f"http://{host}:8101/v1/audio/speech"
+
     config = ClientConfig(
-        ota_url=args.ota,
-        piper_url=args.piper,
+        ota_url=ota_url,
+        piper_url=piper_url,
+        websocket_url=args.ws,
+        remote_host=args.host,
         piper_voice=args.voice or None,
         device_id=args.device,
         client_id=args.client,
