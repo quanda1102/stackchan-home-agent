@@ -1,0 +1,121 @@
+name: ${COMPOSE_PROJECT_NAME}
+
+services:
+  agentrs:
+    image: ${AGENTRS_IMAGE}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      AGENTRS_BIND_HOST: ${AGENTRS_CONTAINER_BIND_HOST}
+      AGENTRS_OTA_PORT: ${AGENTRS_OTA_PORT}
+      AGENTRS_WS_PORT: ${AGENTRS_WS_PORT}
+      AGENTRS_WHISPER_URL: ${AGENTRS_COMPOSE_WHISPER_URL}
+      AGENTRS_PIPER_URL: ${AGENTRS_COMPOSE_PIPER_URL}
+      AGENTRS_VAD_URL: ${AGENTRS_COMPOSE_VAD_URL}
+      AGENTRS_WORKSPACE_ROOT: ${AGENTRS_CONTAINER_WORKSPACE_ROOT}
+    volumes:
+      - ${AGENTRS_WORKSPACE_MOUNT}
+    ports:
+      - ${AGENTRS_WS_PORT_MAPPING}
+      - ${AGENTRS_OTA_PORT_MAPPING}
+    depends_on:
+      whisper:
+        condition: service_healthy
+      piper:
+        condition: service_healthy
+      vad:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -X OPTIONS $$AGENTRS_HEALTHCHECK_URL >/dev/null || exit 1"]
+      interval: ${COMPOSE_HEALTHCHECK_INTERVAL}
+      timeout: ${COMPOSE_HEALTHCHECK_TIMEOUT}
+      retries: ${COMPOSE_HEALTHCHECK_RETRIES}
+      start_period: ${AGENTRS_HEALTHCHECK_START_PERIOD}
+    restart: ${COMPOSE_RESTART_POLICY}
+
+  whisper:
+    image: ${AGENTRS_WHISPER_IMAGE}
+    build:
+      context: .
+      dockerfile: services/whisper-supervisor/Dockerfile
+    environment:
+      HF_HOME: ${AGENTRS_WHISPER_HF_HOME}
+      HF_HUB_OFFLINE: ${AGENTRS_WHISPER_HF_HUB_OFFLINE}
+      WHISPER_MODEL_NAME: ${AGENTRS_WHISPER_MODEL_NAME}
+      WHISPER_DEVICE: ${AGENTRS_WHISPER_DEVICE}
+      WHISPER_COMPUTE_TYPE: ${AGENTRS_WHISPER_COMPUTE_TYPE}
+      WHISPER_LANGUAGE: ${AGENTRS_WHISPER_LANGUAGE}
+      WHISPER_THREADS: ${AGENTRS_WHISPER_THREADS}
+      WHISPER_WORKER_COUNT: ${AGENTRS_WHISPER_WORKER_COUNT}
+      WHISPER_QUEUE_CAPACITY: ${AGENTRS_WHISPER_QUEUE_CAPACITY}
+      WHISPER_TERMINAL_JOB_LIMIT: ${AGENTRS_WHISPER_TERMINAL_JOB_LIMIT}
+      WHISPER_BIND_ADDRESS: ${AGENTRS_WHISPER_BIND_ADDRESS}
+      WHISPER_HEALTHCHECK_URL: ${AGENTRS_WHISPER_HEALTHCHECK_URL}
+    volumes:
+      - ${AGENTRS_WHISPER_CACHE_PATH}:${AGENTRS_WHISPER_CACHE_MOUNT}:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS $$WHISPER_HEALTHCHECK_URL >/dev/null || exit 1"]
+      interval: ${COMPOSE_HEALTHCHECK_INTERVAL}
+      timeout: ${COMPOSE_HEALTHCHECK_TIMEOUT}
+      retries: ${COMPOSE_HEALTHCHECK_RETRIES}
+      start_period: ${AGENTRS_WHISPER_HEALTHCHECK_START_PERIOD}
+    restart: ${COMPOSE_RESTART_POLICY}
+
+  piper:
+    image: ${AGENTRS_PIPER_IMAGE}
+    build:
+      context: .
+      dockerfile: services/piper-supervisor/Dockerfile
+    environment:
+      PIPER_DEFAULT_VOICE: ${AGENTRS_PIPER_VOICE}
+      PIPER_VOICES_DIR: ${AGENTRS_PIPER_VOICES_MOUNT}
+      PIPER_WORKER_COUNT: ${AGENTRS_PIPER_WORKER_COUNT}
+      PIPER_QUEUE_CAPACITY: ${AGENTRS_PIPER_QUEUE_CAPACITY}
+      PIPER_TERMINAL_JOB_LIMIT: ${AGENTRS_PIPER_TERMINAL_JOB_LIMIT}
+      PIPER_BIND_ADDRESS: ${AGENTRS_PIPER_BIND_ADDRESS}
+      PIPER_HEALTHCHECK_URL: ${AGENTRS_PIPER_HEALTHCHECK_URL}
+    volumes:
+      - ${AGENTRS_PIPER_VOICES_PATH}:${AGENTRS_PIPER_VOICES_MOUNT}:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS $$PIPER_HEALTHCHECK_URL >/dev/null || exit 1"]
+      interval: ${COMPOSE_HEALTHCHECK_INTERVAL}
+      timeout: ${COMPOSE_HEALTHCHECK_TIMEOUT}
+      retries: ${COMPOSE_HEALTHCHECK_RETRIES}
+      start_period: ${AGENTRS_PIPER_HEALTHCHECK_START_PERIOD}
+    restart: ${COMPOSE_RESTART_POLICY}
+
+  # Fake StackChan turns typed text into microphone audio. Keep that workload
+  # separate from backend TTS so barge-in tests model a human speaker instead of
+  # making the robot contend with itself for the same Piper worker.
+  test-piper:
+    image: ${AGENTRS_TEST_PIPER_IMAGE}
+    environment:
+      PIPER_DEFAULT_VOICE: ${AGENTRS_PIPER_VOICE}
+      PIPER_VOICES_DIR: ${AGENTRS_PIPER_VOICES_MOUNT}
+      PIPER_HEALTHCHECK_URL: ${AGENTRS_TEST_PIPER_HEALTHCHECK_URL}
+    volumes:
+      - ${AGENTRS_PIPER_VOICES_PATH}:${AGENTRS_PIPER_VOICES_MOUNT}:ro
+    ports:
+      - ${AGENTRS_TEST_PIPER_PORT_MAPPING}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS $$PIPER_HEALTHCHECK_URL >/dev/null || exit 1"]
+      interval: ${COMPOSE_HEALTHCHECK_INTERVAL}
+      timeout: ${COMPOSE_HEALTHCHECK_TIMEOUT}
+      retries: ${COMPOSE_HEALTHCHECK_RETRIES}
+      start_period: ${AGENTRS_TEST_PIPER_HEALTHCHECK_START_PERIOD}
+    restart: ${COMPOSE_RESTART_POLICY}
+
+  vad:
+    image: ${AGENTRS_VAD_IMAGE}
+    environment:
+      VAD_HEALTHCHECK_URL: ${AGENTRS_VAD_HEALTHCHECK_URL}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS $$VAD_HEALTHCHECK_URL >/dev/null || exit 1"]
+      interval: ${COMPOSE_HEALTHCHECK_INTERVAL}
+      timeout: ${COMPOSE_HEALTHCHECK_TIMEOUT}
+      retries: ${COMPOSE_HEALTHCHECK_RETRIES}
+      start_period: ${AGENTRS_VAD_HEALTHCHECK_START_PERIOD}
+    restart: ${COMPOSE_RESTART_POLICY}

@@ -1,0 +1,10 @@
+.git
+.idea
+.local
+target
+tools/whisper-build
+warble-main
+.env
+.DS_Store
+clients/__pycache__
+**/*.pyc

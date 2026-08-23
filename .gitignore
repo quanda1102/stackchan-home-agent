@@ -1,0 +1,19 @@
+/target
+.env
+/vendor/*/target/
+__pycache__/
+*.py[cod]
+/tools/whisper-build/
+/.local/
+
+# Local editor and operating-system state.
+.DS_Store
+/.idea/
+
+# Local instructions and collaboration notes consumed by coding agents/LLMs.
+/AGENT.md
+/AGENTS.md
+/CLAUDE.md
+/COLLAB_PLAN.md
+
+warble-main

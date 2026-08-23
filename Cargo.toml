@@ -1,0 +1,44 @@
+[package]
+name = "agentrs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+thiserror = "2.0.19"
+async-trait = "0.1.91"
+base64 = "0.22"
+async-stream = "0.3"
+bytes = "1"
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+anyhow = "1.0.104"
+dotenvy = "0.15.7"
+serde_with = "3.21.0"
+reqwest = { version = "0.12", features = ["json", "multipart", "rustls-tls", "stream"], default-features = false }
+futures = "0.3"
+futures-core = "0.3.33"
+futures-util = "0.3.33"
+pin-project-lite = "0.2"
+tokio-stream = "0.1"
+uuid = { version = "1.24.0", features = ["v4"] }
+url = "2.5.8"
+axum = { version = "0.8", features = ["ws"] }
+opus = "0.3"
+tokio-tungstenite = "0.29"
+rmcp = { version = "3.0.1", default-features = false, features = ["client", "transport-child-process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+[[bin]]
+name = "piper-supervisor"
+path = "services/piper-supervisor/src/main.rs"
+
+[[bin]]
+name = "whisper-supervisor"
+path = "services/whisper-supervisor/src/main.rs"
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
